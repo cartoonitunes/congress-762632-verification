@@ -1,20 +1,22 @@
-
-
 contract owned {
     address public owner;
+
     function owned() {
         owner = msg.sender;
     }
+
     modifier onlyOwner {
         if (msg.sender != owner) throw;
         _
     }
+
     function transferOwnership(address newOwner) onlyOwner {
         owner = newOwner;
     }
 }
 
 contract Congress is owned {
+
     uint public minimumQuorum;
     uint public debatingPeriodInMinutes;
     int public majorityMargin;
@@ -30,6 +32,12 @@ contract Congress is owned {
     event MembershipChanged(address member, bool isMember);
     event ChangeOfRules(uint minimumQuorum, uint debatingPeriodInMinutes, int majorityMargin);
 
+    struct Member {
+        address member;
+        bool canVote;
+        uint memberSince;
+    }
+
     struct Proposal {
         address recipient;
         uint amount;
@@ -44,12 +52,6 @@ contract Congress is owned {
         mapping (address => bool) voted;
     }
 
-    struct Member {
-        address member;
-        bool canVote;
-        uint memberSince;
-    }
-
     struct Vote {
         bool inSupport;
         address voter;
@@ -61,10 +63,12 @@ contract Congress is owned {
         _
     }
 
-    function Congress(uint minimumQuorumForProposals, uint minutesForDebate, int marginOfVotesForMajority) {
+    function Congress(uint minimumQuorumForProposals, uint minutesForDebate, int marginOfVotesForMajority, address congressLeader) {
         minimumQuorum = minimumQuorumForProposals;
         debatingPeriodInMinutes = minutesForDebate;
         majorityMargin = marginOfVotesForMajority;
+        members[0] = Member({member: 0, canVote: false, memberSince: now});
+        if (congressLeader != 0) owner = congressLeader;
     }
 
     function changeMembership(address targetMember, bool canVote) onlyOwner {
@@ -114,7 +118,12 @@ contract Congress is owned {
 
     function executeProposal(uint proposalNumber, bytes transactionBytecode) returns (int result) {
         Proposal p = proposals[proposalNumber];
-        if (now < p.votingDeadline || p.executed || p.proposalHash != sha3(p.recipient, p.amount, transactionBytecode) || p.numberOfVotes <= minimumQuorum) throw;
+        if (now < p.votingDeadline
+            || p.executed
+            || p.proposalHash != sha3(p.recipient, p.amount, transactionBytecode)
+            || p.numberOfVotes <= minimumQuorum)
+            throw;
+
         if (p.currentResult > majorityMargin) {
             p.recipient.call.value(p.amount * 1 ether)(transactionBytecode);
             p.executed = true;
